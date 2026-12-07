@@ -1,4 +1,4 @@
-# Telemetria di Lastcorner.net
+# Dati di Lastcorner.net: telemetria e statistiche
 
 Dati della sezione [Telemetria](https://lastcorner.net/telemetria), serviti da
 GitHub Pages (`https://cizz-29.github.io/lastcorner-telemetria/...`):
@@ -23,3 +23,16 @@ Storia:
 Li scrive e pubblica in automatico lo script della telemetria sul PC di
 Francesco (`scripts/telemetry/` nel repository del sito, cartella accanto:
 `lastcorner-v2/lastcorner-telemetria`). Non modificarli a mano.
+
+## Statistiche F1 (dal 7 dicembre 2026)
+
+`statistiche/f1/` contiene i dati della sezione statistiche e dei widget del
+sito: un file per pilota, team, stagione, gara, circuito, Gran Premio, record e
+giorno dell'anno (vedi `statistiche/f1/LEGGIMI.md`). Fonte: [F1DB](https://github.com/f1db/f1db),
+licenza CC BY 4.0.
+
+Li ricalcola `motore-statistiche/` (Python, nessuna libreria esterna) con la
+GitHub Action `.github/workflows/statistiche-f1.yml`: ogni tre ore controlla se
+F1DB ha pubblicato una versione nuova (di solito la sera della gara); se si',
+rifa' i file, li pubblica e avvisa il sito, che rifa' solo le pagine cambiate.
+Prova in locale: `F1DB_ZIP=f1db-json-single.zip F1DB_VERSIONE=prova python3 motore-statistiche/aggiorna.py`.

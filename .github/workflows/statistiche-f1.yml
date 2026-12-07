@@ -1,0 +1,43 @@
+# Statistiche F1 di Lastcorner: le ricalcola quando esce una versione nuova di F1DB
+# (di solito la sera della gara o nei giorni dopo) e avvisa il sito.
+# Ogni tre ore controlla l'ultima release: se e' gia' pubblicata si ferma in pochi
+# secondi. Il repository e' pubblico, quindi i minuti di GitHub Actions non si pagano.
+name: Statistiche F1
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: 'Ricalcola anche se la versione di F1DB e'' la stessa'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: statistiche-f1
+  cancel-in-progress: false
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # Solo le cartelle che servono: il resto del repository e' telemetria (centinaia di MB).
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            motore-statistiche
+            statistiche
+          fetch-depth: 1
+
+      - name: Ricalcola e pubblica
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REVALIDATE_URL: ${{ secrets.REVALIDATE_URL }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          FORZA: ${{ inputs.forza && '1' || '' }}
+        run: python3 motore-statistiche/aggiorna.py
