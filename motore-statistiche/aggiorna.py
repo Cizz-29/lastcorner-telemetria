@@ -170,6 +170,9 @@ def main():
         return
     git('add', '-A', 'statistiche/f1', 'motore-statistiche/mappa-id.json')
     cambiati = file_cambiati_staged()
+    if not cambiati and not git('diff', '--cached', '--name-only'):
+        print('Nessun file cambiato.')
+        return
     percorsi = percorsi_del_sito(cambiati)
     print(f'{len(cambiati)} file cambiati, {len(percorsi)} pagine del sito da rifare')
     git('-c', 'user.name=statistiche-bot', '-c', 'user.email=statistiche-bot@users.noreply.github.com',
