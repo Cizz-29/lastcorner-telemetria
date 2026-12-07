@@ -8,8 +8,9 @@ Lo lancia la GitHub Action .github/workflows/statistiche-f1.yml:
 3. fa il commit dei file cambiati e lo spinge: GitHub Pages li pubblica;
 4. aspetta che GitHub Pages serva la versione nuova, poi altri 10 minuti
    (la CDN di Pages tiene i file in cache per 600 secondi);
-5. avvisa il sito (webhook /api/revalidate), che rifa' solo le pagine
-   dei file cambiati: i piloti e i team della gara, la stagione, i record...
+5. avvisa il sito (webhook /api/revalidate) con l'elenco dei file cambiati:
+   il sito rifa' solo le pagine che li leggono (piloti e team della gara,
+   stagione, record...).
 
 Variabili d'ambiente:
   REVALIDATE_URL, REVALIDATE_SECRET  webhook del sito (senza, salta il punto 5)
@@ -81,36 +82,23 @@ def solo_classifiche(f):
     return vecchio == nuovo
 
 
-def percorsi_del_sito(cambiati):
-    """Dai file cambiati agli indirizzi delle pagine del sito da rifare."""
-    out = set()
+def file_da_avvisare(cambiati):
+    """I file cambiati che il sito deve sapere, relativi a statistiche/f1.
+
+    Il sito etichetta ogni lettura con il nome del file (stat:piloti/leclerc.json):
+    il webhook rifa' cosi' solo le pagine che leggono un file cambiato, senza
+    toccare le altre. Gli "accadde oggi" li legge solo il browser: non servono."""
+    out = []
     for f in cambiati:
-        parti = f.split('/')[2:]  # statistiche/f1/<tipo>/...
-        if not parti or not parti[-1].endswith('.json'):
+        rel = f.split('statistiche/f1/', 1)[-1]
+        tipo = rel.split('/')[0]
+        if not rel.endswith('.json') or tipo in ('accadde-oggi', 'indice.json'):
             continue
-        tipo, nome = parti[0], parti[-1][:-5]
         if tipo in ('piloti', 'team') and solo_classifiche(f):
             continue
-        if tipo == 'piloti':
-            out.add(f'/formula-1/piloti/{nome}')
-        elif tipo == 'team':
-            out.add(f'/formula-1/team/{nome}')
-        elif tipo == 'stagioni':
-            out.add(f'/formula-1/statistiche/stagioni/{nome}')
-        elif tipo == 'gare' and len(parti) == 3:
-            try:
-                gara = json.load(open(os.path.join(RADICE, f)))
-                out.add(f"/formula-1/statistiche/stagioni/{gara['anno']}/{gara['gp']}")
-            except (OSError, ValueError, KeyError):
-                pass
-        elif tipo == 'circuiti':
-            out.add(f'/formula-1/statistiche/circuiti/{nome}')
-        elif tipo == 'gran-premi':
-            out.add(f'/formula-1/statistiche/gran-premi/{nome}')
-        elif tipo == 'record':
-            out.add(f'/formula-1/statistiche/record/{nome}')
+        out.append(rel)
     if out:
-        out |= {'/formula-1/statistiche', '/formula-1/statistiche/piloti', '/formula-1/statistiche/team'}
+        out.append('indice.json')
     return sorted(out)
 
 
@@ -128,14 +116,14 @@ def aspetta_pages(versione, minuti=20):
     return False
 
 
-def avvisa_sito(percorsi):
+def avvisa_sito(file):
     url, segreto = os.environ.get('REVALIDATE_URL'), os.environ.get('REVALIDATE_SECRET')
     if not url or not segreto:
         print('Webhook non configurato: le pagine si aggiorneranno alla prossima rigenerazione.')
         return
-    # A lotti: il sito accetta al massimo 200 percorsi per chiamata.
-    for i in range(0, len(percorsi), 200):
-        corpo = json.dumps({'_type': 'statistiche', 'percorsi': percorsi[i:i + 200]}).encode()
+    # A lotti: il sito accetta al massimo 300 file per chiamata.
+    for i in range(0, len(file), 300):
+        corpo = json.dumps({'_type': 'statistiche', 'file': file[i:i + 300]}).encode()
         req = urllib.request.Request(url, data=corpo, method='POST', headers={
             'Content-Type': 'application/json', 'x-lastcorner-secret': segreto, 'User-Agent': AGENTE})
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -173,8 +161,8 @@ def main():
     if not cambiati and not git('diff', '--cached', '--name-only'):
         print('Nessun file cambiato.')
         return
-    percorsi = percorsi_del_sito(cambiati)
-    print(f'{len(cambiati)} file cambiati, {len(percorsi)} pagine del sito da rifare')
+    da_avvisare = file_da_avvisare(cambiati)
+    print(f'{len(cambiati)} file cambiati, {len(da_avvisare)} da segnalare al sito')
     git('-c', 'user.name=statistiche-bot', '-c', 'user.email=statistiche-bot@users.noreply.github.com',
         'commit', '-q', '-m', f'Statistiche F1: F1DB {versione}')
     for tentativo in range(3):
@@ -186,12 +174,12 @@ def main():
             if tentativo == 2:
                 raise
             time.sleep(10)
-    if not percorsi:
+    if not da_avvisare:
         return
     if aspetta_pages(versione):
         print('GitHub Pages aggiornato; attesa della cache (10 minuti)')
         time.sleep(600)
-        avvisa_sito(percorsi)
+        avvisa_sito(da_avvisare)
     else:
         print('GitHub Pages non ha pubblicato in tempo: sito non avvisato.')
         sys.exit(1)
