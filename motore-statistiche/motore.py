@@ -64,6 +64,17 @@ def giorni(da, a):
     return (datetime.date.fromisoformat(a) - datetime.date.fromisoformat(da)).days
 
 
+def eta(nascita, giorno):
+    """Eta' esatta come si dice: [anni compiuti, giorni dall'ultimo compleanno]."""
+    n, g = datetime.date.fromisoformat(nascita), datetime.date.fromisoformat(giorno)
+    anni = g.year - n.year - ((g.month, g.day) < (n.month, n.day))
+    try:
+        compleanno = n.replace(year=n.year + anni)
+    except ValueError:  # nato il 29 febbraio
+        compleanno = datetime.date(n.year + anni, 3, 1)
+    return [anni, (g - compleanno).days]
+
+
 def posti(valori):
     """Classifica con i pari merito: [(id, valore)] ordinati -> {id: posizione}."""
     out, prec, pos = {}, None, 0
@@ -105,8 +116,9 @@ def main(file_f1db, uscita, versione='', file_mappa='mappa-id.json'):
     ultimo_anno = gare[-1]['year']
 
     def rif(g):
-        slug, breve, _ = gp_it(g['grandPrixId'])
-        return [g['year'], g['round'], slug, breve]
+        """Riferimento a una gara: [anno, round, indirizzo del GP, nome del GP, data]."""
+        slug, _, completo = gp_it(g['grandPrixId'])
+        return [g['year'], g['round'], slug, completo, g['date']]
 
     # --- Un giro su tutte le gare: prime e ultime volte, team per stagione, eta', serie
     prime = collections.defaultdict(dict)
@@ -182,7 +194,7 @@ def main(file_f1db, uscita, versione='', file_mappa='mappa-id.json'):
         mmgg = g['date'][5:]
         slug = gp_it(g['grandPrixId'])[0]
         if vincitore:
-            giorno_vittorie[mmgg].append([g['year'], slug, gp_it(g['grandPrixId'])[1], P[vincitore], vincitore_team])
+            giorno_vittorie[mmgg].append([g['year'], slug, gp_it(g['grandPrixId'])[2], P[vincitore], vincitore_team])
             vittorie_gp[slug][vincitore] += 1
             vittorie_gp_team[slug][vincitore_team] += 1
             vittorie_circ[g['circuitId']][vincitore] += 1
@@ -428,7 +440,8 @@ def main(file_f1db, uscita, versione='', file_mappa='mappa-id.json'):
                 migliore[d] = (gg, g)
         ordinati = sorted(migliore.items(), key=lambda x: x[1][0] if piu_giovani else -x[1][0])[:QUANTI_NEI_RECORD]
         scrivi(uscita, f'record/{nome}.json', {'tipo': nome, 'titolo': titolo, 'unita': 'giorni',
-               'righe': [[i + 1, P[k], v[0], k in attivi, rif(v[1])] for i, (k, v) in enumerate(ordinati)]})
+               'righe': [[i + 1, P[k], v[0], k in attivi, rif(v[1]), eta(piloti[k]['dateOfBirth'], v[1]['date'])]
+                         for i, (k, v) in enumerate(ordinati)]})
 
     record_eta('piu-giovani-vincitori', 'I vincitori più giovani', vittorie_eta, True)
     record_eta('piu-anziani-vincitori', 'I vincitori più anziani', vittorie_eta, False)
