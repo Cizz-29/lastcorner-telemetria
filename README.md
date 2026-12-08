@@ -36,3 +36,8 @@ GitHub Action `.github/workflows/statistiche-f1.yml`: ogni tre ore controlla se
 F1DB ha pubblicato una versione nuova (di solito la sera della gara); se si',
 rifa' i file, li pubblica e avvisa il sito, che rifa' solo le pagine cambiate.
 Prova in locale: `F1DB_ZIP=f1db-json-single.zip F1DB_VERSIONE=prova python3 motore-statistiche/aggiorna.py`.
+
+`statistiche/circuiti-svg/` contiene le mappe dei tracciati (una per versione,
+nome = id della versione in F1DB, es. `bahrain-1.svg`), copiate da
+`src/assets/circuits/white` di F1DB (licenza CC BY 4.0). Le usa il widget
+"Prossimo GP" del sito. Un tracciato nuovo: copiare il suo SVG da F1DB.
