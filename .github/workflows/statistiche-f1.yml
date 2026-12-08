@@ -38,6 +38,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REVALIDATE_URL: ${{ secrets.REVALIDATE_URL }}
-          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          REVALIDATE_SECRET: ${{ secrets.STATISTICHE_SECRET }}
           FORZA: ${{ inputs.forza && '1' || '' }}
         run: python3 motore-statistiche/aggiorna.py
