@@ -34,7 +34,11 @@ NOMI_TEAM = {'sauber': 'Sauber', 'rb': 'Racing Bulls'}  # team che uniscono due 
 QUANTI_NEI_RECORD = 100
 
 
-NOMI = {'piloti': {}, 'team': {}}
+# Nomi e paesi di piloti e team, copiati in ogni file per gli id che cita:
+# piloti = nome completo, brevi = "L. Hamilton" (tabelle), paesi = nazionalita'
+# del pilota, paesiTeam = paese del team (codici ISO a due lettere).
+NOMI = {'piloti': {}, 'team': {}, 'brevi': {}, 'paesi': {}, 'paesiTeam': {}}
+RECORD = []  # [tipo, titolo] di ogni classifica scritta, per l'indice
 
 
 def _stringhe(x):
@@ -51,6 +55,8 @@ def _stringhe(x):
 def scrivi(base, percorso, dati):
     """Scrive un file JSON compatto. Tranne l'indice, ogni file porta con se' i nomi
     dei piloti e dei team che cita ("nomi"), cosi' un widget non deve scaricare altro."""
+    if percorso.startswith('record/'):
+        RECORD.append([dati.get('tipo'), dati.get('titolo')])
     if percorso != 'indice.json':
         visti = set(_stringhe(dati))
         dati['nomi'] = {k: {i: n for i, n in NOMI[k].items() if i in visti} for k in NOMI}
@@ -241,9 +247,14 @@ def main(file_f1db, uscita, versione='', file_mappa='mappa-id.json'):
     for tid in per_team:
         per_team[tid].sort(key=lambda c: max(anni_voce[c['id']], default=0))
     for d in piloti.values():
-        NOMI['piloti'][P[d['id']]] = f"{d['firstName']} {d['lastName']}"
+        jid = P[d['id']]
+        NOMI['piloti'][jid] = f"{d['firstName']} {d['lastName']}"
+        iniziali = ' '.join(f'{x[0]}.' for x in d['firstName'].replace('-', ' ').split() if x)
+        NOMI['brevi'][jid] = f"{iniziali} {d['lastName']}".strip()
+        NOMI['paesi'][jid] = paese.get(d['nationalityCountryId'])
     for tid, voci in per_team.items():
         NOMI['team'][tid] = NOMI_TEAM.get(tid, voci[-1]['name'])
+        NOMI['paesiTeam'][tid] = paese.get(voci[-1]['countryId'])
 
     # --- Piloti
     carriera = {}
@@ -352,26 +363,35 @@ def main(file_f1db, uscita, versione='', file_mappa='mappa-id.json'):
                             num['partenze'], num['vittorie'], len(num['titoli'])])
 
     # --- Stagioni e gare
+    paese_gp = {g['id']: paese.get(g['countryId']) for g in f1db['grandsPrix']}
+    indice_stagioni = []
     for anno, s in sorted(stagioni.items()):
         righe = []
+        team_pilota = {}  # ultimo team con cui ha corso in quella stagione (colore della banda)
         for g in (x for x in gare if x['year'] == anno):
+            for r in g['raceResults']:
+                team_pilota[r['driverId']] = T[r['constructorId']]
             slug, breve, _ = gp_it(g['grandPrixId'])
             vinc = next((r for r in g['raceResults'] if r['positionNumber'] == 1), None)
             pole = next((r['driverId'] for r in g['raceResults'] if r.get('polePosition')), None)
             veloce = next((x['driverId'] for x in g['fastestLaps'] if x['positionNumber'] == 1), None)
             righe.append([g['round'], slug, breve, g['circuitId'], g['date'],
                           P[vinc['driverId']] if vinc else None, T[vinc['constructorId']] if vinc else None,
-                          P.get(pole), P.get(veloce)])
+                          P.get(pole), P.get(veloce), paese_gp.get(g['grandPrixId'])])
             scrivi(uscita, f"gare/{anno}/{g['round']}.json", scheda_gara(g, P, T))
         campione = next((P[x['driverId']] for x in s['driverStandings'] if x.get('championshipWon')), None)
         campione_team = next((T[x['constructorId']] for x in s['constructorStandings'] if x.get('championshipWon')), None)
         vittorie = {x['driverId']: x['totalRaceWins'] for x in s['drivers']}
         scrivi(uscita, f'stagioni/{anno}.json', {
             'anno': anno, 'campione': campione, 'campioneTeam': campione_team, 'gare': righe,
-            'piloti': [[x['positionText'], P[x['driverId']], x['points'], vittorie.get(x['driverId'], 0)]
+            'piloti': [[x['positionText'], P[x['driverId']], x['points'], vittorie.get(x['driverId'], 0),
+                        team_pilota.get(x['driverId'])]
                        for x in s['driverStandings']],
             'team': [[x['positionText'], T[x['constructorId']], x['points']] for x in s['constructorStandings']],
         })
+        if righe:
+            campione_f1db = next((x['driverId'] for x in s['driverStandings'] if x.get('championshipWon')), None)
+            indice_stagioni.append([anno, campione, team_pilota.get(campione_f1db), campione_team, len(righe)])
 
     # --- Circuiti
     indice_circuiti = []
@@ -483,6 +503,9 @@ def main(file_f1db, uscita, versione='', file_mappa='mappa-id.json'):
         'team': sorted(indice_team, key=lambda x: x[1]),
         'circuiti': sorted(indice_circuiti, key=lambda x: x[1]),
         'granPremi': sorted(indice_gp, key=lambda x: x[1]),
+        # [anno, campione piloti, il suo team, campione costruttori, gare], dal piu' recente
+        'stagioni': sorted(indice_stagioni, reverse=True),
+        'record': sorted(RECORD, key=lambda x: x[0]),
     })
     return mappa
 
