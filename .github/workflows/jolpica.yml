@@ -1,0 +1,48 @@
+# Dopo gare e sprint avvisa il sito che Jolpica ha i risultati nuovi: il sito
+# rifa' le pagine che leggono Jolpica (classifica, calendario, schede, widget).
+# Vedi motore-statistiche/avviso_jolpica.py. Senza gare negli ultimi due
+# giorni non fa niente.
+#
+# Orari (UTC), gli stessi del vecchio statistiche-bot di lastcorner-web,
+# scelti perche' Jolpica pubblica i risultati qualche ora dopo la bandiera:
+#   sabato 19:00     dopo sprint e gare del sabato
+#   domenica 18:00   dopo le gare europee e asiatiche
+#   domenica 23:30   dopo le gare americane
+#   lunedi' 09:00    recupero, se Jolpica era in ritardo
+#
+# A mano: Actions -> "Avviso Jolpica" -> Run workflow (con "forza" avvisa
+# comunque).
+
+name: Avviso Jolpica
+
+on:
+  schedule:
+    - cron: '0 19 * * 6'
+    - cron: '0 18 * * 0'
+    - cron: '30 23 * * 0'
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: 'Avvisa il sito anche senza gare recenti'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  avvisa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: motore-statistiche
+      - name: Avvisa il sito
+        env:
+          REVALIDATE_URL: ${{ secrets.REVALIDATE_URL }}
+          REVALIDATE_SECRET: ${{ secrets.STATISTICHE_SECRET }}
+          FORZA: ${{ inputs.forza && '1' || '0' }}
+        run: python3 motore-statistiche/avviso_jolpica.py
